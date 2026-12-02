@@ -1,18 +1,35 @@
+import logging
 from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.models import GenerationJob, JobStatus, Recipient, RecipientStatus
 from app.schemas.job import GenerationJobCreate
 
+logger = logging.getLogger(__name__)
+
+
+def _unique_recipients(recipients):
+    seen: set[str] = set()
+    unique = []
+    for recipient in recipients:
+        key = str(recipient.email).strip().lower()
+        if key in seen:
+            logger.warning("Skipping duplicate recipient email: %s", key)
+            continue
+        seen.add(key)
+        unique.append(recipient)
+    return unique
+
 
 def create_job(db: Session, payload: GenerationJobCreate) -> GenerationJob:
+    recipients = _unique_recipients(payload.recipients)
     job = GenerationJob(
         event_name=payload.event_name,
         certificate_title=payload.certificate_title,
-        total_count=len(payload.recipients),
+        total_count=len(recipients),
         status=JobStatus.PENDING,
     )
-    job.recipients = [Recipient(name=r.name, email=str(r.email)) for r in payload.recipients]
+    job.recipients = [Recipient(name=r.name, email=str(r.email)) for r in recipients]
     db.add(job)
     db.commit()
     db.refresh(job)
@@ -21,6 +38,26 @@ def create_job(db: Session, payload: GenerationJobCreate) -> GenerationJob:
 
 def get_job(db: Session, job_id: str) -> GenerationJob | None:
     return db.scalar(select(GenerationJob).where(GenerationJob.id == job_id))
+
+
+def recover_stale_jobs(db: Session) -> list[str]:
+    """Reset jobs left PENDING/PROCESSING by a previous process so they can resume."""
+    jobs = db.scalars(
+        select(GenerationJob).where(
+            GenerationJob.status.in_([JobStatus.PENDING, JobStatus.PROCESSING])
+        )
+    ).all()
+    job_ids = []
+    for job in jobs:
+        job.status = JobStatus.PENDING
+        for recipient in job.recipients:
+            if recipient.status == RecipientStatus.PROCESSING:
+                recipient.status = RecipientStatus.PENDING
+        job_ids.append(job.id)
+    if job_ids:
+        db.commit()
+        logger.info("Recovered %d unfinished job(s) from a previous run", len(job_ids))
+    return job_ids
 
 
 def calculate_progress(job: GenerationJob) -> float:

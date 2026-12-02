@@ -17,6 +17,21 @@ def test_create_generation_job(client):
     assert body["progress"] == 0.0
 
 
+def test_duplicate_emails_are_collapsed(client):
+    response = client.post(
+        "/api/jobs",
+        json={
+            "event_name": "Python Workshop",
+            "recipients": [
+                {"name": "Abhinav Sai", "email": "abhinav@example.com"},
+                {"name": "Abhinav Sai Again", "email": "ABHINAV@example.com"},
+            ],
+        },
+    )
+    assert response.status_code == 202
+    assert response.json()["total_count"] == 1
+
+
 def test_invalid_email_is_rejected(client):
     response = client.post(
         "/api/jobs",
@@ -36,4 +51,6 @@ def test_job_not_found(client):
 def test_health(client):
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["database"] == "ok"

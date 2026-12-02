@@ -484,7 +484,6 @@ Some features that could be added in the future include:
 - User authentication
 - Multiple certificate templates
 - Email delivery of certificates
-- Web-based dashboard
 - Job cancellation
 - Retry support for failed certificates
 - Cloud storage for generated certificates
@@ -492,6 +491,28 @@ Some features that could be added in the future include:
 - Better monitoring and logging
 - Cloud deployment
 - Certificate verification through a unique ID or QR code
+
+## Dashboard (React + Vite)
+
+The `frontend/` folder contains a React dashboard that talks to this API.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. The API must be running at `http://localhost:8000`; set `VITE_API_URL` in `frontend/.env.local` if it lives elsewhere. The backend's `CORS_ORIGINS` must include the dashboard origin, and the default configuration already allows `http://localhost:5173`.
+
+For a local SQLite setup, create a backend `.env`:
+
+```env
+DATABASE_URL=sqlite:///./certificates.db
+STORAGE_DIR=generated
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+```
+
+The dashboard keeps recent batch IDs in `localStorage`, polls only while a batch is running, and downloads finished certificates through the API.
 
 ## Author
 
